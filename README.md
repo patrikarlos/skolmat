@@ -1,5 +1,11 @@
-![hacs_badge](https://img.shields.io/badge/HACS-Default-41BDF5.svg?style=)
-![Version](https://img.shields.io/github/v/release/Kaptensanders/skolmat)
+![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=)
+![Version](https://img.shields.io/github/v/release/patrikarlos/skolmat)
+
+## 🍴 patrikarlos fork — v3.1.1
+
+> This is a personal fork of [Kaptensanders/skolmat](https://github.com/Kaptensanders/skolmat), maintained by [patrikarlos](https://github.com/patrikarlos).
+> <br>**v3.1.1** fixes the `skolmat.info` provider: the site relaunched on `www.skolmat.info` with a new `facilityId`-based URL and a JSON API, replacing the old `meny.skolmat.info` HTML pages which now 404. See [docs/decisions.md](docs/decisions.md) for details.
+> <br>If you're using the upstream repo via HACS default store, you don't need this fork unless your school's URL points at `www.skolmat.info`.
 
 ## ⚠️ Version 3.0 release information
 

@@ -13,6 +13,12 @@ Template:
 - Impact: <what changes or constraints follow>
 - References: <paths, issues, or PRs>
 
+- Date: 2026-08-18
+- Decision: Switch `SkolmatInfoMenu` from scraping `meny.skolmat.info` HTML to calling the `www.skolmat.info` JSON API.
+- Context: skolmat.info relaunched on `www.skolmat.info` with a client-rendered (Next.js) `/matsedlar?countyCode=&municipalityId=&facilityId=` page; the old `meny.skolmat.info/<county>/<municipality>/<school>` slug URLs now 404, and the new page has no server-rendered HTML to scrape, which made adding the integration fail with "unknown error" in Home Assistant.
+- Impact: Provider match string widened to `skolmat.info` (matches both hosts). `_fixUrl` now extracts `facilityId` from the query string and builds `https://www.skolmat.info/api/public/matsedlar/{facilityId}`; `_getWeek`/`_parseWeekJson` fetch `?year=&week=` from that endpoint and parse the `days.{WEEKDAY}.rows[].{text,allergens}` JSON shape instead of `time[datetime]` HTML blocks. Allergen enum codes are mapped to Swedish labels. Existing config entries using old `meny.skolmat.info` URLs must be reconfigured with a new-style URL.
+- References: custom_components/skolmat/menu.py, test/tests/test_skolmatinfo_menu.py, test/fixtures/providers.py, README.md
+
 - Date: 2026-02-09
 - Decision: Parse `meny.skolmat.info` as plain HTML with BeautifulSoup and merge two ISO weeks.
 - Context: A new provider serves backend-rendered HTML (no JSON/RSS API) with date and dish/allergen blocks.

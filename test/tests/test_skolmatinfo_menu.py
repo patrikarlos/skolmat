@@ -1,64 +1,76 @@
 from menu import SkolmatInfoMenu
 
 
-SAMPLE_HTML = """
-<!DOCTYPE html>
-<html lang="sv-se">
-<body>
-<main class="grow">
-    <div class="container px-content py-12">
-        <div class="space-y-10">
-            <div class="flex items-start gap-x-4 sm:gap-x-8">
-                <div class="w-28 sm:w-36 shrink-0">
-                    <time datetime="2026-02-02">2026-02-02</time>
-                </div>
-                <div class="space-y-3">
-                    <div class="space-y-2">
-                        <div class="prose max-w-none">
-                            <p>Spaghetti Baljonese serveras med ketchup</p>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3 mt-2">
-                            <span class="text-sm text-neutral-700">Vegetariskt</span>
-                        </div>
-                    </div>
-                    <div class="space-y-2">
-                        <div class="prose max-w-none">
-                            <p>Speghetti Bolognese serveras med ketchup</p>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3 mt-2">
-                            <span class="text-sm text-neutral-700">Nötkött</span>
-                            <span class="text-sm text-neutral-700">Griskött</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="flex items-start gap-x-4 sm:gap-x-8">
-                <div class="w-28 sm:w-36 shrink-0">
-                    <time datetime="2026-02-03">2026-02-03</time>
-                </div>
-                <div class="space-y-3">
-                    <div class="space-y-2">
-                        <div class="prose max-w-none">
-                            <p>Fiskburgare med bröd, klyftpotatis och örtaioli</p>
-                        </div>
-                        <div class="flex flex-wrap items-center gap-3 mt-2">
-                            <span class="text-sm text-neutral-700">Fisk</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
-</main>
-</body>
-</html>
-"""
+SAMPLE_WEEK = {
+    "year": 2026,
+    "weekNumber": 6,
+    "freeText": "Med reservation för ändringar i matsedeln",
+    "days": {
+        "MONDAY": {
+            "isOpen": True,
+            "rows": [
+                {
+                    "id": "bccac2df-92b5-4290-8f65-f43960f8aab9",
+                    "text": "Spaghetti Baljonese serveras med ketchup",
+                    "allergens": ["VEGETARIAN"],
+                },
+                {
+                    "id": "5d18660a-04d9-49dd-84b4-7b5e227ff48e",
+                    "text": "Speghetti Bolognese serveras med ketchup",
+                    "allergens": ["BEEF", "PORK"],
+                },
+            ],
+        },
+        "TUESDAY": {
+            "isOpen": True,
+            "rows": [
+                {
+                    "id": "8cf69c1d-51f1-468d-b3eb-1e2ca5f84ebe",
+                    "text": "Fiskburgare med bröd, klyftpotatis och örtaioli",
+                    "allergens": ["FISH"],
+                },
+            ],
+        },
+        "SATURDAY": {
+            "isOpen": False,
+            "rows": [{"id": "d5ad6243-d92d-4962-b56f-15a852094558", "text": "", "allergens": []}],
+        },
+        "SUNDAY": {
+            "isOpen": False,
+            "rows": [{"id": "cff94ca0-df27-441c-9727-76ac40254e4f", "text": "", "allergens": []}],
+        },
+    },
+}
 
 
-def test_skolmatinfo_parse_week_html():
-    menu = SkolmatInfoMenu(asyncExecutor=None, url="https://meny.skolmat.info/blekinge/karlskrona/lyckeby-kunskapscenter")
+def _menu():
+    return SkolmatInfoMenu(
+        asyncExecutor=None,
+        url="https://www.skolmat.info/matsedlar?countyCode=10&municipalityId=1081&facilityId=63C603F7-53F6-4E8C-B84B-6118D0B595F7",
+    )
 
-    parsed = menu._parseWeekHtml(SAMPLE_HTML)
+
+def test_skolmatinfo_fixurl_extracts_api_endpoint():
+    menu = _menu()
+    assert menu.url == (
+        "https://www.skolmat.info/api/public/matsedlar/"
+        "63C603F7-53F6-4E8C-B84B-6118D0B595F7"
+    )
+
+
+def test_skolmatinfo_fixurl_requires_facility_id():
+    try:
+        SkolmatInfoMenu(asyncExecutor=None, url="https://www.skolmat.info/matsedlar?countyCode=10")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("expected ValueError when facilityId is missing")
+
+
+def test_skolmatinfo_parse_week_json():
+    menu = _menu()
+
+    parsed = menu._parseWeekJson(SAMPLE_WEEK)
 
     assert sorted(parsed.keys()) == ["2026-02-02", "2026-02-03"]
 

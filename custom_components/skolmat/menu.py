@@ -843,7 +843,51 @@ class MashieMenu(Menu):
 
 class SkolmatInfoMenu(Menu):
 
-    provider = "meny.skolmat.info"
+    # matches both the old (meny.skolmat.info) and current (www.skolmat.info) hosts
+    provider = "skolmat.info"
+
+    # https://www.skolmat.info -> /api/public/matsedlar/{facilityId}?year=&week=
+    _API_BASE = "https://www.skolmat.info/api/public/matsedlar"
+
+    # site enum -> Swedish label, see skolmat.info's allergen/diet/ingredient definitions
+    _ALLERGEN_LABELS = {
+        "GLUTEN": "Gluten",
+        "MILK": "Mjölk",
+        "EGG": "Ägg",
+        "FISH": "Fisk",
+        "SHELLFISH": "Skaldjur",
+        "PEANUTS": "Jordnötter",
+        "SOY": "Soja",
+        "CELERY": "Selleri",
+        "MUSTARD": "Senap",
+        "SESAME": "Sesam",
+        "TREE_NUTS": "Nötter",
+        "SULPHITES": "Sulfiter",
+        "LUPIN": "Lupin",
+        "MOLLUSCS": "Blötdjur",
+        "VEGETARIAN": "Vegetariskt",
+        "VEGAN": "Veganskt",
+        "GLUTEN_FREE": "Glutenfritt",
+        "LACTOSE_FREE": "Laktosfritt",
+        "MILK_FREE": "Mjölkfritt",
+        "PORK": "Griskött",
+        "BEEF": "Nötkött",
+        "POULTRY": "Fågel",
+        "GAME": "Viltkött",
+        "ORGANIC": "Ekologiskt",
+        "KRAV_CERTIFIED": "KRAV-märkt",
+        "MSC_CERTIFIED": "MSC-certifierad",
+    }
+
+    _ISO_WEEKDAY = {
+        "MONDAY": 1,
+        "TUESDAY": 2,
+        "WEDNESDAY": 3,
+        "THURSDAY": 4,
+        "FRIDAY": 5,
+        "SATURDAY": 6,
+        "SUNDAY": 7,
+    }
 
     def __init__(self,
                  asyncExecutor, url:str,
@@ -867,12 +911,18 @@ class SkolmatInfoMenu(Menu):
 
         parsed = urlparse(url)
         if not parsed.netloc or self.provider not in parsed.netloc:
-            raise ValueError("Skolmat.info URL must target meny.skolmat.info")
+            raise ValueError("Skolmat.info URL must target skolmat.info")
 
-        if not parsed.path:
-            raise ValueError("school path could not be extracted from url")
+        query = dict(pair.split("=", 1) for pair in parsed.query.split("&") if "=" in pair)
+        facility_id = query.get("facilityId")
+        if not facility_id:
+            raise ValueError(
+                "Skolmat.info URL must be the current matsedlar link containing a "
+                "facilityId query parameter, e.g. "
+                "https://www.skolmat.info/matsedlar?countyCode=..&municipalityId=..&facilityId=.."
+            )
 
-        return f"{parsed.scheme}://{parsed.netloc}{parsed.path}".rstrip("/")
+        return f"{self._API_BASE}/{facility_id}"
 
     def _processMenuEntry(self, entryDate, order:int, raw_entry:Any) -> MenuEntry:
         if entry := super()._processMenuEntry(entryDate, order, raw_entry):
@@ -885,44 +935,45 @@ class SkolmatInfoMenu(Menu):
             label=raw_entry.get("label"),
         )
 
-    async def _getWeek(self, aiohttp_session, year:int, week:int) -> str:
+    async def _getWeek(self, aiohttp_session, year:int, week:int) -> dict:
         url = f"{self.url}?year={year}&week={week}"
         async with aiohttp_session.get(url, headers=self.headers, raise_for_status=True) as response:
-            return await response.text()
+            data = json.loads(await response.text())
 
-    def _parseWeekHtml(self, html_data: str) -> MenuData:
-        soup = BeautifulSoup(html_data, "html.parser")
+        if not data.get("ok") or not isinstance(data.get("week"), dict):
+            raise ValueError(f"Unexpected response from skolmat.info: {data.get('error') or data}")
+
+        return data["week"]
+
+    def _labelFromAllergens(self, allergens: list) -> str | None:
+        if not allergens:
+            return None
+        labels = [self._ALLERGEN_LABELS.get(code, normalizeString(code.replace("_", " "))) for code in allergens]
+        return ", ".join(labels)
+
+    def _parseWeekJson(self, week: dict) -> MenuData:
         menu:MenuData = {}
 
-        for time_tag in soup.find_all("time", attrs={"datetime": True}):
-            try:
-                entryDate = parser.isoparse(time_tag["datetime"]).date()
-            except Exception:
+        year = week.get("year")
+        weekNumber = week.get("weekNumber")
+        days = week.get("days") or {}
+
+        for dayName, isoWeekday in self._ISO_WEEKDAY.items():
+            day = days.get(dayName)
+            if not day or not day.get("isOpen"):
                 continue
 
-            day_info = time_tag.find_parent("div")
-            day_block = day_info.parent if day_info and day_info.parent else None
-            if not day_block:
-                continue
-
-            course_group = day_info.find_next_sibling("div")
-            if not course_group:
-                continue
+            entryDate = date.fromisocalendar(year, weekNumber, isoWeekday)
 
             courseNo = 1
-            for course in course_group.find_all("div", class_="space-y-2", recursive=False):
-                prose = course.find("div", class_=lambda c: c and "prose" in c)
-                dish = prose.get_text(" ", strip=True) if prose else ""
-
-                labels = []
-                for label_node in course.find_all("span", class_=lambda c: c and "text-sm" in c):
-                    value = normalizeString(label_node.get_text(" ", strip=True))
-                    if value and value not in labels:
-                        labels.append(value)
+            for row in day.get("rows", []):
+                dish = (row.get("text") or "").strip()
+                if not dish:
+                    continue
 
                 raw_entry = {
                     "dish": dish,
-                    "label": ", ".join(labels) if labels else None,
+                    "label": self._labelFromAllergens(row.get("allergens")),
                 }
 
                 menuEntry = self._processMenuEntry(entryDate, courseNo, raw_entry)
@@ -937,8 +988,8 @@ class SkolmatInfoMenu(Menu):
 
         for offset in range(self._weeks):
             week_data = self._getWeekNumber(weekOffset + offset)
-            html_data = await self._getWeek(aiohttp_session, year=week_data[0], week=week_data[1])
-            parsed_week = self._parseWeekHtml(html_data)
+            week = await self._getWeek(aiohttp_session, year=week_data[0], week=week_data[1])
+            parsed_week = self._parseWeekJson(week)
             for isodate, entries in parsed_week.items():
                 menu.setdefault(isodate, []).extend(entries)
 

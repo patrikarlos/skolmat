@@ -30,7 +30,7 @@ This component is most probably only valid in Sweden. It leverages data from men
 * menu.matildaplatform.com
 * mpi.mashie.com
 * meny.mateo.se
-* meny.skolmat.info
+* skolmat.info
 * menugo.se
 
 ### Home Assistant functionality
@@ -135,12 +135,13 @@ If the url to your weekly menu contains `/public/app/` you should be fine. Other
 
 ---
 
-### meny.skolmat.info
-*Karlskrona and possibly other regions recently migrated from skolmaten.se to meny.skolmat.info.
-1. Open https://meny.skolmat.info/ and follow the links to find your school.
-2. When you arrive at the page with this week's menu, copy the url  
+### skolmat.info
+*Karlskrona and possibly other regions recently migrated from skolmaten.se to skolmat.info.
+**Note: skolmat.info moved from `meny.skolmat.info/<county>/<municipality>/<school>` links to `www.skolmat.info/matsedlar?...` links with a `facilityId`. Old links no longer work; re-copy the url from the site if your integration stopped working.**
+1. Open https://www.skolmat.info/ and follow the links to find your school.
+2. When you arrive at the page with this week's menu, copy the url from the address bar  
    Example:  
-   `https://meny.skolmat.info/blekinge/karlskrona/asposkolan`
+   `https://www.skolmat.info/matsedlar?countyCode=10&municipalityId=1081&facilityId=0C9C3377-66D8-4CCD-85D4-46E87D5F3CA2`
 
 ---
 
